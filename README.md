@@ -2,9 +2,9 @@
 
 Plataforma e-learning de una organización, en español de México.
 
-**Fase 2 — catálogo y administración, con identidad y nuevo diseño.** Solución .NET 10 por capas, React/TypeScript,
+**Fase 6 — reportes de ventas y avance, en desarrollo local.** Solución .NET 10 por capas, React/TypeScript,
 SQL Server, registro/confirmación/login, recuperación, perfil y roles Admin/Student.
-Un único administrador, cookies y CSRF. Catálogo público, cursos reutilizables, cuestionarios, biblioteca privada y publicación versionada. Las compras esperan Fase 3 autorizada.
+Un único administrador, cookies y CSRF. Catálogo público, cursos reutilizables, cuestionarios, biblioteca privada y publicación versionada. La [Fase 3 de comercio](docs/phase3-validation.md) incorpora checkout sandbox, pedidos, pagos y acceso por compra.
 
 Desde la raíz:
 ```bash

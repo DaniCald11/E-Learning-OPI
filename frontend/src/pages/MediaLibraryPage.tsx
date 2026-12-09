@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link as RouterLink, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -47,14 +47,47 @@ export function MediaLibraryPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [fileToDelete, setFileToDelete] = useState<Media | null>(null);
+  const uploadFolder = useRef<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 2500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  const picker = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
   const files =
     query.data?.filter(
       (m) =>
-        (folder === "/all" || m.folder === folder) &&
+        m.folder === (folder === "/all" ? "" : folder) &&
         (m.originalFileName + " " + m.folder)
           .toLowerCase()
           .includes(filter.toLowerCase()),
     ) ?? [];
+  async function upload(selected: File[], target = folder) {
+    if (!selected.length || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    let count = 0;
+    try {
+      for (const file of selected) {
+        const data = new FormData();
+        data.append("file", file);
+        data.append("folder", target === "/all" ? "" : target);
+        await mutate("/admin/media", data);
+        count++;
+      }
+      setNotice(`${count} archivo(s) cargado(s).`);
+    } catch (e) {
+      setError(
+        `${count > 0 ? count + " archivo(s) cargado(s). " : ""}${errorMessage(e)}`,
+      );
+    } finally {
+      await client.invalidateQueries({ queryKey: ["admin-media"] });
+      setBusy(false);
+    }
+  }
   return (
     <section className="admin-page">
       <AdminNav />
@@ -80,39 +113,27 @@ export function MediaLibraryPage() {
           >
             Nueva carpeta
           </Button>
-          <Button component="label" variant="contained" disabled={busy}>
+          <Button
+            component="label"
+            variant="contained"
+            disabled={busy}
+            onClick={(event) => {
+              if (event.target !== picker.current) uploadFolder.current = null;
+            }}
+          >
             {busy ? "Subiendo…" : "Subir archivos"}
             <input
               type="file"
               hidden
               multiple
               accept=".pdf,.png,.jpg,.jpeg,.mp4,.webm"
-              onChange={async (event) => {
-                const input = event.currentTarget;
-                const selected = Array.from(input.files ?? []);
-                if (!selected.length) return;
-                setBusy(true);
-                setError("");
-                setNotice("");
-                let count = 0;
-                try {
-                  for (const file of selected) {
-                    const data = new FormData();
-                    data.append("file", file);
-                    data.append("folder", folder === "/all" ? "" : folder);
-                    await mutate("/admin/media", data);
-                    count++;
-                  }
-                  setNotice(`${count} archivo(s) cargado(s).`);
-                } catch (e) {
-                  setError(
-                    `${count > 0 ? count + " archivo(s) cargado(s). " : ""}${errorMessage(e)}`,
-                  );
-                } finally {
-                  await client.invalidateQueries({ queryKey: ["admin-media"] });
-                  setBusy(false);
-                  input.value = "";
-                }
+              ref={picker}
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                const target = uploadFolder.current ?? folder;
+                uploadFolder.current = null;
+                void upload(files, target);
               }}
             />
           </Button>
@@ -132,7 +153,11 @@ export function MediaLibraryPage() {
             select: { displayEmpty: true },
             inputLabel: { shrink: true },
           }}
-          onChange={(e) => setFolder(e.target.value)}
+          disabled={busy}
+          onChange={(e) => {
+            setFolder(e.target.value);
+            setFilter("");
+          }}
           helperText={
             folder === "/all"
               ? "Las cargas desde esta vista se guardan en «Sin carpeta»."
@@ -164,9 +189,10 @@ export function MediaLibraryPage() {
       </div>
       <div className="folder-list" aria-label="Carpetas de la biblioteca">
         {folders.data
-          ?.filter(
-            (f) =>
-              !filter || f.name.toLowerCase().includes(filter.toLowerCase()),
+          ?.filter((f) =>
+            folder === "/all"
+              ? f.name.toLowerCase().includes(filter.toLowerCase())
+              : f.name === folder,
           )
           .map((f) => (
             <div className="folder-item" key={f.id}>
@@ -174,10 +200,28 @@ export function MediaLibraryPage() {
                 disabled={busy}
                 variant={folder === f.name ? "contained" : "outlined"}
                 startIcon={<Icon name="folder" />}
-                onClick={() => setFolder(f.name)}
+                aria-pressed={folder === f.name}
+                onClick={() => {
+                  setFolder(folder === f.name ? "/all" : f.name);
+                  setFilter("");
+                }}
               >
                 {f.name}
               </Button>
+              <IconButton
+                size="small"
+                disabled={busy}
+                aria-label={"Añadir archivos a " + f.name}
+                title="Añadir archivos"
+                onClick={() => {
+                  uploadFolder.current = f.name;
+                  setFolder(f.name);
+                  setFilter("");
+                  picker.current?.click();
+                }}
+              >
+                <span aria-hidden="true">+</span>
+              </IconButton>
               <IconButton
                 size="small"
                 disabled={busy}
@@ -207,7 +251,9 @@ export function MediaLibraryPage() {
             </div>
           ))}
       </div>
-      {error && !open && !deleting && <Alert severity="error">{error}</Alert>}
+      {error && !open && !deleting && !fileToDelete && (
+        <Alert severity="error">{error}</Alert>
+      )}
       {notice && <Alert severity="success">{notice}</Alert>}
       {(query.isError || folders.isError) && (
         <Alert severity="error">
@@ -226,7 +272,21 @@ export function MediaLibraryPage() {
               ) : (
                 <Icon name="book" size={38} />
               )}
-              <h3>{m.originalFileName}</h3>
+              <div className="media-file-heading">
+                <h3>{m.originalFileName}</h3>
+                <IconButton
+                  size="small"
+                  disabled={busy}
+                  aria-label={"Eliminar archivo " + m.originalFileName}
+                  title="Eliminar archivo"
+                  onClick={() => {
+                    setError("");
+                    setFileToDelete(m);
+                  }}
+                >
+                  <Icon name="trash" size={18} />
+                </IconButton>
+              </div>
               <p>
                 {m.folder || "Sin carpeta"} ·{" "}
                 {(m.sizeBytes / 1024 / 1024).toFixed(2)} MB
@@ -267,6 +327,7 @@ export function MediaLibraryPage() {
                 }}
                 onChange={async (event) => {
                   setError("");
+                  setNotice("");
                   try {
                     await mutate(
                       "/admin/media/" + m.id,
@@ -291,22 +352,97 @@ export function MediaLibraryPage() {
               </TextField>
             </article>
           ))}
-          {!query.isError && files.length === 0 && (
-            <div className="empty-state">
-              <Icon name="folder" size={32} />
-              <h2>
-                {folder === "/all"
-                  ? "Tu biblioteca está lista."
-                  : "Esta carpeta está vacía."}
-              </h2>
+          {!query.isError &&
+            files.length === 0 &&
+            (filter ? (
               <p>
-                Usa «Subir archivos» para añadir tus materiales, o cambia la
-                búsqueda.
+                No hay archivos que coincidan con la búsqueda en esta ubicación.
               </p>
-            </div>
-          )}
+            ) : (
+              (folder !== "/all" || folders.data?.length === 0) && (
+                <div
+                  className={
+                    "empty-state library-drop" + (dragging ? " dragging" : "")
+                  }
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    setDragging(false);
+                    void upload(Array.from(event.dataTransfer.files));
+                  }}
+                >
+                  <h2>
+                    {folder === "/all"
+                      ? "La biblioteca está vacía"
+                      : "Esta carpeta está vacía."}
+                  </h2>
+                  <p>
+                    Arrastra tus archivos aquí o selecciónalos desde tu equipo.
+                  </p>
+                  <Button
+                    variant="outlined"
+                    disabled={busy}
+                    onClick={() => picker.current?.click()}
+                  >
+                    + Añadir archivos
+                  </Button>
+                </div>
+              )
+            ))}
         </div>
       )}
+      <Dialog
+        open={Boolean(fileToDelete)}
+        onClose={() => !busy && setFileToDelete(null)}
+      >
+        <DialogTitle>Eliminar archivo</DialogTitle>
+        <DialogContent>
+          {error && <Alert severity="error">{error}</Alert>}
+          ¿Eliminar «{fileToDelete?.originalFileName}» de la biblioteca?
+        </DialogContent>
+        <DialogActions>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              setFileToDelete(null);
+              setError("");
+            }}
+          >
+            Cancelar
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={busy}
+            onClick={async () => {
+              if (!fileToDelete) return;
+              setBusy(true);
+              setError("");
+              setNotice("");
+              try {
+                await mutate(
+                  "/admin/media/" + fileToDelete.id,
+                  undefined,
+                  "delete",
+                );
+                await client.invalidateQueries({ queryKey: ["admin-media"] });
+                setFileToDelete(null);
+                setNotice("Archivo eliminado.");
+              } catch (e) {
+                setError(errorMessage(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Eliminar
+          </Button>
+        </DialogActions>
+      </Dialog>
       <Dialog open={open} onClose={() => !busy && setOpen(false)}>
         <DialogTitle>
           {editing ? "Editar carpeta" : "Crear carpeta"}
@@ -347,6 +483,7 @@ export function MediaLibraryPage() {
                 });
                 await client.invalidateQueries({ queryKey: ["admin-media"] });
                 setFolder(result.data.name);
+                setFilter("");
                 setOpen(false);
                 setName("");
                 setNotice(

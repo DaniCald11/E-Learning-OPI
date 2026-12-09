@@ -95,6 +95,7 @@ export interface PublishedProduct {
   coverMediaId: string | null;
   courses: {
     courseId: string;
+    courseVersionId: string;
     title: string;
     description: string;
     outline: Topic[];

@@ -1,5 +1,6 @@
+import { PurchaseButton } from "./CommercePages";
 import { useState } from "react";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Accordion,
@@ -17,8 +18,10 @@ import { Icon } from "../components/Icon";
 import { money, typeNames } from "../features/catalog/types";
 import type { Category, PublishedProduct } from "../features/catalog/types";
 export function CatalogPage() {
-  const [search, setSearch] = useState("");
-  const [type, setType] = useState("");
+  const [params] = useSearchParams();
+  const [search, setSearch] = useState(params.get("q") ?? "");
+  const initialType = params.get("tipo") ?? "";
+  const [type, setType] = useState(Object.hasOwn(typeNames, initialType) ? initialType : "");
   const [category, setCategory] = useState("");
   const [sort, setSort] = useState("title");
   const [page, setPage] = useState(1);
@@ -48,17 +51,7 @@ export function CatalogPage() {
   return (
     <section className="catalog-page">
       <div className="catalog-heading">
-        <div>
-          <span className="eyebrow">CONOCIMIENTO QUE ABRE CAMINOS</span>
-          <h1>
-            Encuentra tu
-            <br />
-            <em>siguiente paso.</em>
-          </h1>
-        </div>
-        <p>
-          Cursos, talleres y formaciones para seguir construyendo lo que viene.
-        </p>
+        <h1>Catálogo de formaciones</h1>
       </div>
       <div className="catalog-filters">
         <TextField
@@ -119,7 +112,7 @@ export function CatalogPage() {
       ) : products.data.items.length === 0 ? (
         <div className="empty-state">
           <Icon name="book" size={38} />
-          <h2>Aquí comienza lo que viene.</h2>
+          <h2>Sin resultados</h2>
           <p>No hay formaciones publicadas que coincidan con tu búsqueda.</p>
         </div>
       ) : (
@@ -257,9 +250,7 @@ export function ProductDetailPage() {
               completar el taller.
             </p>
           )}
-          <p className="availability-note">
-            La compra en línea aún no está habilitada.
-          </p>
+          <PurchaseButton key={p.id} productId={p.id} />
         </aside>
       </div>
     </section>

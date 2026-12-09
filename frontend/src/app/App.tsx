@@ -1,3 +1,7 @@
+
+import { AcquiredCoursePage } from "../pages/ClassroomPage";
+import { AdminDocuments, StudentDocuments, Verification } from "../pages/DocumentPages";
+import { CommercePage } from "../pages/CommercePages";
 import {
   Link as RouterLink,
   NavLink,
@@ -20,6 +24,8 @@ import { useSession, sessionKey } from "../features/auth/session";
 import { mutate, errorMessage } from "../services/api";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { HomePage } from "../pages/HomePage";
+const AdminReportsPage = lazy(() => import("../pages/AdminReportsPage").then(m => ({ default: m.AdminReportsPage })));
+const AdminSalesPage = lazy(() => import("../pages/AdminSalesPage").then(m => ({ default: m.AdminSalesPage })));
 const LoginPage = lazy(() =>
   import("../pages/AuthPages").then((m) => ({ default: m.LoginPage })),
 );
@@ -92,7 +98,7 @@ export default function App() {
             <Icon name="building" size={24} />
           </span>
           <span>
-            OPI<span className="brand-sub">E—LEARNING</span>
+            Coach Inmobiliario <span className="brand-sub">E-Learning</span>
           </span>
         </RouterLink>
         <nav aria-label="Navegación principal">
@@ -107,6 +113,11 @@ export default function App() {
               {data.roles.includes("Admin") && (
                 <Button component={NavLink} to="/admin">
                   Panel administrativo
+                </Button>
+              )}
+              {data.roles.includes("Student") && (
+                <Button component={NavLink} to="/alumno/mis-formaciones">
+                  Mi aprendizaje
                 </Button>
               )}
               <Button
@@ -185,6 +196,59 @@ export default function App() {
           }
         >
           <Routes>
+            <Route path="/admin/reportes/ventas" element={<ProtectedRoute role="Admin"><AdminReportsPage /></ProtectedRoute>} />
+            <Route path="/admin/progreso" element={<ProtectedRoute role="Admin"><AdminReportsPage progress /></ProtectedRoute>} />
+            <Route path="/verificar-certificado/:code?" element={<Verification />} />
+            <Route path="/alumno/documentos" element={<ProtectedRoute role="Student"><StudentDocuments /></ProtectedRoute>} />
+            <Route path="/admin/documentos" element={<ProtectedRoute role="Admin"><AdminDocuments /></ProtectedRoute>} />
+            <Route
+              path="/admin/ventas"
+              element={
+                <ProtectedRoute role="Admin">
+                  <AdminSalesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/alumno/compras"
+              element={
+                <ProtectedRoute role="Student">
+                  <CommercePage key="orders" view="orders" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/alumno/mis-formaciones"
+              element={
+                <ProtectedRoute role="Student">
+                  <CommercePage key="products" view="products" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/alumno/mis-cursos"
+              element={
+                <ProtectedRoute role="Student">
+                  <CommercePage key="courses" view="courses" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/checkout/resultado"
+              element={
+                <ProtectedRoute role="Student">
+                  <CommercePage key="result" view="result" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/alumno/cursos/:id"
+              element={
+                <ProtectedRoute role="Student">
+                  <AcquiredCoursePage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/" element={<HomePage />} />
             <Route path="/catalogo" element={<CatalogPage />} />
             <Route path="/formacion/:slug" element={<ProductDetailPage />} />
@@ -289,7 +353,7 @@ export default function App() {
               path="/alumno/dashboard"
               element={
                 <ProtectedRoute role="Student">
-                  <Navigate to="/mi-cuenta" replace />
+                  <Navigate to="/alumno/mis-formaciones" replace />
                 </ProtectedRoute>
               }
             />
@@ -333,10 +397,11 @@ export default function App() {
       </main>
       <footer className="site-footer">
         <RouterLink to="/" className="footer-brand">
-          OPI <span>El siguiente paso es tuyo.</span>
+          Coach Inmobiliario <span>E-Learning</span>
         </RouterLink>
         <span>
-          HECHO PARA SEGUIR APRENDIENDO <Icon name="diagonal" size={16} />
+          <RouterLink to="/catalogo">Catálogo de formaciones</RouterLink>
+          <RouterLink to="/verificar-certificado">Verificar folio</RouterLink>
         </span>
       </footer>
     </div>

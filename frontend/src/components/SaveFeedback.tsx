@@ -1,13 +1,14 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert } from "@mui/material";
 
-export function SaveFeedback({
-  message,
-  severity = "success",
-}: {
-  message: string;
-  severity?: "success" | "error";
-}) {
+type FeedbackProps = { message: string; severity?: "success" | "error" };
+
+export function SaveFeedback(props: FeedbackProps) {
+  return <FeedbackAlert key={props.severity + props.message} {...props} />;
+}
+
+function FeedbackAlert({ message, severity = "success" }: FeedbackProps) {
+  const [dismissed, setDismissed] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus({ preventScroll: true });
@@ -17,7 +18,12 @@ export function SaveFeedback({
         ? "instant"
         : "smooth",
     });
-  }, [message]);
+    if (severity === "success") {
+      const timer = window.setTimeout(() => setDismissed(true), 2500);
+      return () => window.clearTimeout(timer);
+    }
+  }, [message, severity]);
+  if (dismissed && severity === "success") return null;
   return (
     <Alert
       ref={ref}

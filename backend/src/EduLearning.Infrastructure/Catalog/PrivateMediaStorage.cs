@@ -176,7 +176,7 @@ public sealed class PrivateMediaStorage(
         return response.ResponseStream;
     }
 
-    public string PlaybackUrl(MediaFile file)
+    public string PlaybackUrl(MediaFile file, bool manifest = false)
     {
         if (file.Provider != "CloudflareStream")
             throw new CatalogException("El medio no es un video de Stream.");
@@ -212,7 +212,7 @@ public sealed class PrivateMediaStorage(
             + message
             + "."
             + signature
-            + "/iframe";
+            + (manifest ? "/manifest/video.m3u8" : "/iframe");
     }
 
     public async Task RefreshAsync(MediaFile file)

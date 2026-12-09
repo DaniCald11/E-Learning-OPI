@@ -144,7 +144,7 @@ test("admin crea curso con video y cuestionario, publica taller y visitante cons
   ).toBeVisible();
   await expect(visitor.getByText(course, { exact: false })).toBeVisible();
   await expect(
-    visitor.getByText("La compra en línea aún no está habilitada."),
+    visitor.getByRole("link", { name: "Iniciar sesión para comprar" }),
   ).toBeVisible();
   await visitor.close();
 });

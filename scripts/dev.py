@@ -38,6 +38,9 @@ def environment():
     env['npm_config_cache'] = str(DATA / 'npm-cache')
     env['ASPNETCORE_ENVIRONMENT'] = 'Development'
     env.update(json.loads(CONFIG.read_text()))
+    port_file = DATA / "api-port"
+    if port_file.exists():
+        env["ASPNETCORE_URLS"] = f"http://127.0.0.1:{int(port_file.read_text().strip())}"
     return env
 
 def setup():

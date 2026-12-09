@@ -19,9 +19,36 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<MediaFolder> MediaFolders => Set<MediaFolder>();
     public DbSet<MediaFile> MediaFiles => Set<MediaFile>();
 
+    public IQueryable<ProductVersion> PublishedProducts() =>
+        ProductVersions.AsNoTracking()
+            .Where(v =>
+                Products.Any(p => p.Id == v.ProductId && p.Status == PublicationStatus.Published)
+                && v.Number
+                    == ProductVersions.Where(x => x.ProductId == v.ProductId).Max(x => x.Number)
+            );
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.ConfigureOrders();
+        var documents = builder.Entity<EduLearning.Domain.Commerce.IssuedDocument>();
+        documents.Property(d => d.Code).HasMaxLength(40);
+        documents.Property(d => d.Kind).HasMaxLength(40);
+        documents.Property(d => d.Average).HasPrecision(9, 5);
+        documents.HasIndex(d => d.Code).IsUnique();
+        documents.HasIndex(d => new { d.UserId, d.Kind, d.AcademicVersionId }).IsUnique();
+        var templates = builder.Entity<EduLearning.Domain.Commerce.DocumentTemplate>();
+        templates.Property(t => t.Version).IsConcurrencyToken();
+        templates.Property(t => t.Kind).HasMaxLength(40);
+        templates.Property(t => t.IsActive).HasDefaultValue(true);
+        templates.Property(t => t.Paper).HasDefaultValue("#FFFFFF");
+        templates.Property(t => t.Ink).HasDefaultValue("#162B41");
+        templates.HasIndex(t => t.Kind).IsUnique().HasFilter("[IsActive] = 1");
+        templates.HasData(
+            new EduLearning.Domain.Commerce.DocumentTemplate { Id = Guid.Parse("bdfe5dfb-b450-4119-85be-ab51906fd19e"), Kind = "IndividualCourseDiploma", Heading = "Diploma de finalización" },
+            new EduLearning.Domain.Commerce.DocumentTemplate { Id = Guid.Parse("1cef7dca-fd62-4ea5-8fb7-c5c649d7e3ce"), Kind = "WorkshopCertificate", Heading = "Certificado de taller" });
+        builder.Entity<EduLearning.Domain.Commerce.LessonProgress>().HasKey(p => new { p.EnrollmentId, p.CourseVersionId, p.LessonId, p.MediaId });
+        builder.Entity<EduLearning.Domain.Commerce.QuizAttempt>().Property(a => a.Score).HasPrecision(9, 5);
         builder.Entity<Category>().Property(x => x.Name).HasMaxLength(100);
         builder.Entity<Category>().Property(x => x.Slug).HasMaxLength(200);
         builder.Entity<Category>().HasIndex(x => x.Slug).IsUnique();

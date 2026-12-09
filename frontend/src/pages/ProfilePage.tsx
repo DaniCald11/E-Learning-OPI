@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
@@ -25,6 +25,13 @@ function ProfileEditor({ profile }: { profile: Profile }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 2500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  const dirty =
+    name.trim() !== profile.fullName || bio.trim() !== (profile.bio ?? "");
   const client = useQueryClient();
   async function refresh() {
     await client.invalidateQueries({ queryKey: sessionKey });
@@ -116,13 +123,16 @@ function ProfileEditor({ profile }: { profile: Profile }) {
           className="account-card profile-form"
           onSubmit={async (event) => {
             event.preventDefault();
+            if (!dirty || busy) return;
             setBusy(true);
             setError("");
             setNotice("");
             try {
               await mutate("/users/me", { fullName: name, bio }, "patch");
               await refresh();
-              setNotice("Perfil actualizado.");
+              setName(name.trim());
+              setBio(bio.trim());
+              setNotice("Cambios guardados.");
             } catch (e) {
               setError(errorMessage(e));
             } finally {
@@ -140,7 +150,11 @@ function ProfileEditor({ profile }: { profile: Profile }) {
             required
             autoComplete="name"
             slotProps={{ htmlInput: { minLength: 2, maxLength: 200 } }}
-            onChange={(e) => setName(e.target.value)}
+            disabled={busy}
+            onChange={(e) => {
+              setNotice("");
+              setName(e.target.value);
+            }}
           />
           <TextField
             label="Sobre mí (opcional)"
@@ -149,15 +163,22 @@ function ProfileEditor({ profile }: { profile: Profile }) {
             minRows={4}
             slotProps={{ htmlInput: { maxLength: 500 } }}
             helperText={`${bio.length}/500 · Una breve descripción de quién eres.`}
-            onChange={(e) => setBio(e.target.value)}
+            disabled={busy}
+            onChange={(e) => {
+              setNotice("");
+              setBio(e.target.value);
+            }}
           />
           <Button
             type="submit"
             variant="contained"
-            disabled={busy}
-            endIcon={<Icon />}
+            disabled={busy || !dirty || name.trim().length < 2}
           >
-            {busy ? "Guardando…" : "Guardar perfil"}
+            {busy
+              ? "Guardando…"
+              : dirty
+                ? "Guardar cambios"
+                : "Sin cambios pendientes"}
           </Button>
         </form>
       </div>

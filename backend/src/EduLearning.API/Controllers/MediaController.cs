@@ -88,6 +88,36 @@ public sealed class MediaController(
         );
     }
 
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var media = await db.MediaFiles.SingleOrDefaultAsync(f => f.Id == id && f.Kind == "Library", ct);
+        if (media is null) return NotFound();
+        if (await db.Set<EduLearning.Domain.Commerce.DocumentTemplate>().AnyAsync(t => t.LogoId == id || t.SignatureId == id, ct))
+            throw new CatalogException("La imagen está en uso en una plantilla de documentos.", 409);
+        var reference = id.ToString();
+        if (await db.Products.AnyAsync(p => p.CoverMediaId == id, ct)
+            || await db.PublishedProducts().AnyAsync(p => p.CoverMediaId == id, ct)
+            || await db.Courses.AnyAsync(c => c.DraftJson.Contains(reference), ct)
+            || await db.CourseVersions.AnyAsync(c => c.SnapshotJson.Contains(reference), ct))
+            throw new CatalogException("Este archivo se usa en un curso o como portada de una formación. Se conserva para proteger ese contenido.", 409);
+        if (await db.ProductVersions.AnyAsync(p => p.CoverMediaId == id, ct))
+        {
+            // Previous editions retain their cover even after it leaves the library.
+            media.Kind = "ArchivedCover";
+            media.Folder = string.Empty;
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return NoContent();
+        }
+        db.MediaFiles.Remove(media);
+        await db.SaveChangesAsync(ct);
+        await storage.DeleteAsync(media);
+        await tx.CommitAsync(ct);
+        return NoContent();
+    }
+
     [HttpPatch("{id:guid}")]
     public async Task<IActionResult> Move(Guid id, MoveMediaRequest input)
     {

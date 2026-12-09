@@ -15,6 +15,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
+using EduLearning.Infrastructure.Commerce;
+
 var builder = WebApplication.CreateBuilder(args);
 var development = builder.Environment.IsDevelopment();
 var publicUrl = builder.Configuration["App:PublicUrl"];
@@ -163,8 +165,15 @@ builder.Services.AddScoped<IIdentityService, IdentityService>();
 builder.Services.AddScoped<ICatalogService, CatalogService>();
 builder.Services.AddScoped<LocalMediaStorage>();
 builder.Services.AddScoped<PrivateMediaStorage>();
+builder.Services.AddScoped<EduLearning.API.Documents.AcademicPdf>();
 builder.Services.AddHttpClient("Cloudflare", client => client.Timeout = TimeSpan.FromMinutes(5));
 builder.Services.AddScoped<DatabaseInitializer>();
+builder.Services.AddScoped<PaymentSettlement>();
+builder.Services.AddHttpClient<MercadoPago>(client =>
+{
+    client.BaseAddress = new Uri("https://api.mercadopago.com/");
+    client.Timeout = TimeSpan.FromSeconds(12);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 var emailProvider = builder.Configuration["Email:Provider"];
 if (emailProvider == "Development" && development)
     builder.Services.AddScoped<ITransactionalEmail, DevelopmentEmail>();
@@ -202,6 +211,7 @@ app.Use(
     {
         if (
             context.Request.Path.StartsWithSegments("/api")
+            && context.Request.Path != "/api/v1/webhooks/mercadopago"
             && !HttpMethods.IsGet(context.Request.Method)
             && !HttpMethods.IsHead(context.Request.Method)
             && !HttpMethods.IsOptions(context.Request.Method)

@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   Link as RouterLink,
   useNavigate,
+  useLocation,
   useSearchParams,
 } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -25,8 +26,16 @@ const emailField = {
 export function LoginPage() {
   const query = useQueryClient();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const productSlug = params.get("formacion");
   return (
     <Stack spacing={3}>
+      {location.state?.passwordUpdated && (
+        <Alert severity="success">
+          Tu contraseña se actualizó. Inicia sesión con tu nueva contraseña.
+        </Alert>
+      )}
       <AuthForm
         title="Inicia sesión"
         description="Qué bueno verte de nuevo. Retoma tu camino desde aquí."
@@ -46,7 +55,15 @@ export function LoginPage() {
           await mutate("/auth/login", data);
           const profile = await fetchProfile();
           query.setQueryData(sessionKey, profile);
-          if (profile) navigate(landing(profile), { replace: true });
+          if (profile) {
+            const destination =
+              profile.roles.includes("Student") &&
+              productSlug &&
+              /^[a-z0-9-]+$/.test(productSlug)
+                ? "/formacion/" + productSlug
+                : landing(profile);
+            navigate(destination, { replace: true });
+          }
         }}
       />
       <div className="auth-links">
@@ -105,7 +122,7 @@ export function ForgotPage() {
           await mutate("/auth/forgot-password", data);
         }}
         submitLabel="Enviar instrucciones"
-        success="Si la cuenta existe y está confirmada, recibirás instrucciones."
+        success="Si tu cuenta está confirmada, recibirás un enlace para cambiar tu contraseña. Revisa tu bandeja de entrada y el correo no deseado. Después, inicia sesión con tu nueva contraseña."
       />
       <p className="auth-link-foot">
         <Link component={RouterLink} to="/login">
@@ -116,6 +133,7 @@ export function ForgotPage() {
   );
 }
 export function ResetPage() {
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   if (!params.get("token") || !params.get("email"))
     return <Alert severity="error">El enlace está incompleto.</Alert>;
@@ -139,8 +157,12 @@ export function ResetPage() {
             email: params.get("email"),
             token: params.get("token"),
           });
+          navigate("/login", {
+            replace: true,
+            state: { passwordUpdated: true },
+          });
         }}
-        success="Contraseña actualizada. Ya puedes iniciar sesión."
+        submitLabel="Guardar nueva contraseña"
       />
       <p className="auth-link-foot">
         <Link component={RouterLink} to="/login">

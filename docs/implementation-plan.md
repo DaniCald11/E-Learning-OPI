@@ -67,3 +67,31 @@ de borradores al navegar/recargar, selección clara de varios materiales por lec
 precio y portada corregidos y publicación con guardado integrado. La paleta se
 conserva y las animaciones son sobrias. Véase phase2-checklist.md para el alcance
 funcional revisable; no se adelantó comercio, progreso ni emisión de documentos.
+
+## Fase 3 · Comercio y acceso
+
+Implementación local autorizada. Consulta [la guía de Fase 3](phase3-validation.md) para las reglas de compra, acceso y reembolso. La validación contra Mercado Pago sandbox depende de credenciales de prueba y un webhook HTTPS alcanzable.
+
+## Fase 4 · Aprendizaje
+
+El aula abre los materiales de la versión adquirida, guarda la posición y el fin de cada video y permite marcar documentos consultados. El progreso se comparte entre compras de la misma versión académica. El servidor habilita el cuestionario al terminar los videos obligatorios y califica cada intento. En talleres, la mejor nota de al menos 80/100 permite avanzar al siguiente curso. Los criterios de certificaciones independientes siguen pendientes de definición.
+
+## Fase 5 · Documentos académicos
+
+El alumno descarga sus PDF desde Mis diplomas y certificados. La emisión conserva el nombre, título, versión académica, emisor, plantilla, fecha, promedio aplicable y PDF original. Los cursos comprados individualmente generan un diploma por versión académica. El taller genera un certificado final por versión del taller cuando se completan los videos obligatorios y se aprueba cada cuestionario requerido. Las certificaciones independientes esperan la definición de sus reglas.
+
+El panel administrativo permite crear y editar plantillas, previsualizar el PDF y revocar un documento con motivo, fecha y responsable. La consulta pública por folio muestra el estado vigente o revocado. La descarga requiere una sesión del titular y un documento vigente.
+
+## Fase 6 · Primeros reportes administrativos
+
+El reporte de ventas cuenta una vez cada orden de MXN con fecha de pago. El periodo usa días UTC inclusivos. Bruto es la suma de totales cobrados. Cada devolución total o contracargo descuenta el total de su orden; una devolución parcial descuenta el importe reembolsado de la transacción aprobada que conserva el acceso. El neto es bruto menos devoluciones y se atribuye al mes del cobro original. Esta vista operativa usa los saldos actuales, por lo que una devolución posterior actualiza el mes del cobro original.
+
+Avance muestra una inscripción por alumno y versión de formación con acceso vigente. Una recompra de la misma versión no duplica la inscripción. El porcentaje por curso es el número de lecciones obligatorias completadas dividido entre las obligatorias publicadas en la versión adquirida. La mejor nota y los intentos enviados se comparten por matrícula y versión de curso. El taller exige los videos obligatorios y una nota de al menos 80 en cada curso obligatorio; en las certificaciones independientes el criterio de finalización sigue pendiente.
+
+### Panel de indicadores
+
+El inicio administrativo permite consultar el mes UTC actual, el anterior o todo el historial. Registros cuenta cuentas con rol de alumno creadas en el periodo. Actividad académica cuenta alumnos distintos con al menos una finalización de recurso o envío de cuestionario en el periodo. Documentos emitidos cuenta las emisiones por fecha original, incluidas las que se revocaron después. Órdenes y ventas netas usan el mismo cálculo que el reporte de ventas.
+
+Para cerrar la fase falta validar la medición de visitas y popularidad con su política de privacidad, la cobertura de correos y auditoría, los controles de seguridad, accesibilidad y rendimiento, los respaldos automatizados con restauración ensayada, el monitoreo y las alertas, y el procedimiento reproducible de lanzamiento. El ensayo extremo a extremo del pago con Mercado Pago sigue pendiente de la resolución del proveedor.
+
+El respaldo SQL diario y la restauración en una base separada quedaron probados en desarrollo. El [procedimiento de respaldo local](local-sql-backups.md) describe el alcance, la tarea de Windows y las comprobaciones realizadas con la compra, el avance y el diploma demo.

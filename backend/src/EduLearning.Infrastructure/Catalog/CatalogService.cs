@@ -207,6 +207,7 @@ public sealed class CatalogService(ApplicationDbContext db) : ICatalogService
 
     public async Task<CourseView> SaveCourseAsync(Guid? id, CourseDraft input)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         CatalogRules.ValidateCourse(input);
         await ValidateMedia(input, false);
         var c = id.HasValue ? await FindCourse(id.Value) : new Course { Id = Guid.NewGuid() };
@@ -220,6 +221,7 @@ public sealed class CatalogService(ApplicationDbContext db) : ICatalogService
         c.DraftJson = JsonSerializer.Serialize(input with { RowVersion = null }, Json);
         c.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return (await CourseViewsAsync(c)).Single();
     }
 
@@ -525,14 +527,7 @@ public sealed class CatalogService(ApplicationDbContext db) : ICatalogService
         return await SaveProductAsync(null, draft);
     }
 
-    private IQueryable<ProductVersion> Published() =>
-        db
-            .ProductVersions.AsNoTracking()
-            .Where(v =>
-                db.Products.Any(p => p.Id == v.ProductId && p.Status == PublicationStatus.Published)
-                && v.Number
-                    == db.ProductVersions.Where(x => x.ProductId == v.ProductId).Max(x => x.Number)
-            );
+
 
     public async Task<Page<PublishedProduct>> CatalogAsync(
         string? search,
@@ -545,7 +540,7 @@ public sealed class CatalogService(ApplicationDbContext db) : ICatalogService
     {
         if (page < 1 || pageSize < 1 || pageSize > 50)
             throw new CatalogException("Paginación inválida.");
-        var query = Published();
+        var query = db.PublishedProducts();
         if (type is not null)
             query = query.Where(x => x.Type == type);
         if (category is not null)
@@ -579,7 +574,7 @@ public sealed class CatalogService(ApplicationDbContext db) : ICatalogService
 
     public async Task<PublishedProduct> DetailAsync(string slug)
     {
-        var snapshot = await Published()
+        var snapshot = await db.PublishedProducts()
             .Where(x => x.Slug == slug)
             .Select(x => x.SnapshotJson)
             .SingleOrDefaultAsync()

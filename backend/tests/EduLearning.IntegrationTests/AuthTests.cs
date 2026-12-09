@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using EduLearning.Domain.Identity;
+using EduLearning.Domain.Commerce;
 using EduLearning.Infrastructure.Identity;
 using EduLearning.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
@@ -739,7 +740,7 @@ public sealed class AuthTests(AuthFixture fixture) : IClassFixture<AuthFixture>
     private async Task<JsonElement> ProductAsync(
         HttpClient client,
         Guid courseId,
-        string type = "Workshop"
+        string type = "Workshop", Guid? additionalCourse = null
     )
     {
         var category = await fixture.SendAsync(
@@ -765,15 +766,8 @@ public sealed class AuthTests(AuthFixture fixture) : IClassFixture<AuthFixture>
                 price = 1200,
                 currency = "MXN",
                 coverMediaId = (Guid?)null,
-                courses = new[]
-                {
-                    new
-                    {
-                        courseId,
-                        position = 1,
-                        isRequired = true,
-                    },
-                },
+                courses = new Guid?[] { courseId, additionalCourse }.Where(id => id.HasValue)
+                    .Select((id, index) => new { courseId = id, position = index + 1, isRequired = true }),
                 rowVersion = (string?)null,
             }
         );
@@ -1584,6 +1578,220 @@ public sealed class AuthTests(AuthFixture fixture) : IClassFixture<AuthFixture>
                 .GetProperty("title")
                 .GetString()
         );
+    }
+
+    [Fact]
+    public async Task Sales_report_counts_orders_once_and_assigns_returns_to_the_original_period()
+    {
+        using var admin = await AdminAsync();
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var owner = await db.Users.Where(u => u.Email == fixture.AdminEmail).Select(u => u.Id).SingleAsync();
+        var day = new DateTime(2040, 3, 31, 23, 59, 59, DateTimeKind.Utc);
+        Order Make(OrderStatus status, decimal total, DateTime? paid) =>
+            new() { Id = Guid.NewGuid(), UserId = owner, Status = status, Total = total, Subtotal = total, CreatedAtUtc = day, PaidAtUtc = paid };
+        var partial = Make(OrderStatus.PartiallyRefunded, 150, day);
+        db.AddRange(partial, Make(OrderStatus.Paid, 90, day), Make(OrderStatus.Refunded, 50, day),
+            Make(OrderStatus.Pending, 200, null), Make(OrderStatus.Paid, 400, day.AddSeconds(1)));
+        db.Add(new Payment { Order = partial, ProviderPaymentId = Guid.NewGuid().ToString(), Amount = 150, Refunded = 20,
+            Status = "approved", Currency = "MXN", UpdatedAtUtc = day.AddDays(4) });
+        await db.SaveChangesAsync();
+        const string path = "/api/v1/admin/reports/overview";
+        var report = await admin.GetFromJsonAsync<JsonElement>(path + "?from=2040-03-31&to=2040-03-31");
+        Assert.Equal(3, report.GetProperty("orders").GetInt32());
+        Assert.Equal(290, report.GetProperty("gross").GetDecimal());
+        Assert.Equal(70, report.GetProperty("refunds").GetDecimal());
+        Assert.Equal(220, report.GetProperty("net").GetDecimal());
+        Assert.Single(report.GetProperty("months").EnumerateArray());
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync(path + "?from=2040-04-01&to=2040-03-31")).StatusCode);
+    }
+    [Fact]
+    public async Task Sandbox_checkout_settles_concurrent_events_and_preserves_independent_grants()
+    {
+        using var admin = await AdminAsync();
+        var course = await CourseAsync(admin);
+        var courseId = course.GetProperty("id").GetGuid();
+        var nextCourseId = (await CourseAsync(admin)).GetProperty("id").GetGuid();
+        var product = await ProductAsync(admin, courseId, additionalCourse: nextCourseId);
+        var productId = product.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await fixture.SendAsync(admin, $"/api/v1/admin/products/{productId}/publish")).StatusCode);
+        var handler = new SandboxPaymentHandler();
+        var secret = Guid.NewGuid().ToString();
+        using var factory = fixture.Factory.WithWebHostBuilder(host =>
+        {
+            host.ConfigureAppConfiguration((_, config) => Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(config,
+                new Dictionary<string, string?> {
+                    ["MercadoPago:SellerId"] = "70", ["MercadoPago:AccessToken"] = "TEST-local", ["MercadoPago:WebhookSecret"] = secret,
+                    ["MercadoPago:WebhookUrl"] = "https://example.test/api/v1/webhooks/mercadopago"
+                }));
+            host.ConfigureServices(services => services.AddHttpClient("MercadoPago").ConfigurePrimaryHttpMessageHandler(() => handler));
+        });
+        using var student = factory.CreateClient();
+        var email = await fixture.RegisterAsync(student);
+        await fixture.SendAsync(student, "/api/v1/auth/login", new {email, password = fixture.Password});
+        async Task<Guid> NewOrder()
+        {
+            var response = await fixture.SendAsync(student, "/api/v1/orders", new {productIds = new[] { productId }});
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        }
+        using var provider = factory.CreateClient();
+        async Task<HttpStatusCode> Notify(long notification, bool valid = true)
+        {
+            var requestId = Guid.NewGuid().ToString();
+            var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var manifest = $"id:{handler.TestId.ToLowerInvariant()};request-id:{requestId};ts:{ts};";
+            var hash = System.Security.Cryptography.HMACSHA256.HashData(Encoding.UTF8.GetBytes(valid ? secret : "invalid"), Encoding.UTF8.GetBytes(manifest));
+            using var message = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/webhooks/mercadopago?data.id={handler.TestId}");
+            message.Headers.Add("x-signature", $"ts={ts},v1={Convert.ToHexString(hash)}");
+            message.Headers.Add("x-request-id", requestId);
+            message.Content = JsonContent.Create(new { type = "order", live_mode = false, id = notification, data = new {id = handler.TestId} });
+            return (await provider.SendAsync(message)).StatusCode;
+        }
+        var first = handler.OrderId = await NewOrder();
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(HttpStatusCode.OK, (await fixture.SendAsync(student, "/api/v1/payments/checkout", new {orderId=first})).StatusCode);
+        Assert.Equal(1, handler.CreatedOrders);
+        Assert.Equal(HttpStatusCode.Unauthorized, await Notify(1, false));
+        handler.Amount = 1;
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, await Notify(1));
+        handler.Amount = 1200;
+        handler.Status = "pending";
+        Assert.Equal(HttpStatusCode.OK, await Notify(1));
+        Assert.Empty((await student.GetFromJsonAsync<JsonElement>("/api/v1/student/courses")).EnumerateArray());
+        handler.Status = "approved";
+        handler.Updated = handler.Updated.AddMinutes(1);
+        var accepted = await Task.WhenAll(Notify(2), Notify(2));
+        Assert.All(accepted, code => Assert.Equal(HttpStatusCode.OK, code));
+        Assert.Equal(HttpStatusCode.OK, (await student.GetAsync($"/api/v1/student/courses/{courseId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await student.GetAsync($"/api/v1/student/courses/{nextCourseId}")).StatusCode);
+        var quizUrl = $"/api/v1/student/courses/{courseId}/quiz";
+        Assert.Equal(HttpStatusCode.Forbidden, (await student.GetAsync(quizUrl)).StatusCode);
+        var learning = await student.GetFromJsonAsync<JsonElement>($"/api/v1/student/courses/{courseId}/progress");
+        var video = learning.GetProperty("topics")[0].GetProperty("modules")[0].GetProperty("lessons")[0];
+        var lessonUrl = "/api/v1/student/lessons/" + video.GetProperty("id").GetGuid();
+        var checkpoint = new { courseId, mediaId = video.GetProperty("materials")[0].GetProperty("id").GetGuid(), position = 10 };
+        Assert.Equal(HttpStatusCode.BadRequest, (await fixture.SendAsync(student, lessonUrl + "/complete", checkpoint)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await fixture.SendAsync(student, lessonUrl + "/position", checkpoint)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await student.GetAsync(quizUrl)).StatusCode);
+        for (var repeat = 0; repeat < 2; repeat++)
+            Assert.Equal(HttpStatusCode.NoContent, (await fixture.SendAsync(student, lessonUrl + "/video-ended", checkpoint)).StatusCode);
+        var quiz = await student.GetFromJsonAsync<JsonElement>(quizUrl);
+        Assert.DoesNotContain("isCorrect", quiz.GetRawText());
+        var question = quiz.GetProperty("questions")[0];
+        async Task<decimal> SubmitOption(int option)
+        {
+            var started = await fixture.SendAsync(student, quizUrl + "/attempts");
+            var attempt = (await started.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            var selected = question.GetProperty("options")[option].GetProperty("id").GetGuid();
+            var answers = new Dictionary<Guid, Guid> { [question.GetProperty("id").GetGuid()] = selected };
+            var response = await fixture.SendAsync(student, $"/api/v1/student/quiz-attempts/{attempt}/submit", answers);
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("score").GetDecimal();
+        }
+        Assert.Equal(0m, await SubmitOption(1));
+        Assert.Equal(HttpStatusCode.Forbidden, (await student.GetAsync($"/api/v1/student/courses/{nextCourseId}")).StatusCode);
+        Assert.Equal(100m, await SubmitOption(0));
+        Assert.Equal(0m, await SubmitOption(1));
+        Assert.Equal(HttpStatusCode.OK, (await student.GetAsync($"/api/v1/student/courses/{nextCourseId}")).StatusCode);
+        const string progressReport = "/api/v1/admin/reports/progress";
+        Assert.Equal(HttpStatusCode.Forbidden, (await student.GetAsync(progressReport)).StatusCode);
+        var report = await admin.GetFromJsonAsync<JsonElement>(progressReport + "?student=" + Uri.EscapeDataString(email));
+        var registration = Assert.Single(report.GetProperty("items").EnumerateArray());
+        Assert.False(registration.GetProperty("finished").GetBoolean());
+        var reportedCourse = registration.GetProperty("courses")[0];
+        Assert.Equal(1, reportedCourse.GetProperty("done").GetInt32());
+        Assert.Equal(100m, reportedCourse.GetProperty("best").GetDecimal());
+        Assert.Equal(3, reportedCourse.GetProperty("attempts").GetInt32());
+        const string documentsUrl = "/api/v1/student/documents";
+        Assert.Empty((await student.GetFromJsonAsync<JsonElement>(documentsUrl)).EnumerateArray());
+        var nextRoom = await student.GetFromJsonAsync<JsonElement>($"/api/v1/student/courses/{nextCourseId}/progress");
+        var nextVideo = nextRoom.GetProperty("topics")[0].GetProperty("modules")[0].GetProperty("lessons")[0];
+        var nextLesson = nextVideo.GetProperty("id").GetGuid();
+        var nextMedia = nextVideo.GetProperty("materials")[0].GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await fixture.SendAsync(student, $"/api/v1/student/lessons/{nextLesson}/video-ended",
+            new { courseId = nextCourseId, mediaId = nextMedia, position = 10 })).StatusCode);
+        quizUrl = $"/api/v1/student/courses/{nextCourseId}/quiz";
+        question = (await student.GetFromJsonAsync<JsonElement>(quizUrl)).GetProperty("questions")[0];
+        Assert.Equal(100m, await SubmitOption(0));
+        var concurrentLists = await Task.WhenAll(student.GetFromJsonAsync<JsonElement>(documentsUrl), student.GetFromJsonAsync<JsonElement>(documentsUrl));
+        var cert = Assert.Single(concurrentLists[0].EnumerateArray());
+        Assert.Equal(cert.GetProperty("code").GetString(), Assert.Single(concurrentLists[1].EnumerateArray()).GetProperty("code").GetString());
+        Assert.Equal("WorkshopCertificate", cert.GetProperty("kind").GetString());
+        var certId = cert.GetProperty("id").GetGuid();
+        var verificationUrl = "/api/v1/certificates/verify/" + cert.GetProperty("code").GetString();
+        Assert.False((await provider.GetFromJsonAsync<JsonElement>(verificationUrl)).GetProperty("revoked").GetBoolean());
+        var pdfBytes = await student.GetByteArrayAsync($"{documentsUrl}/{certId}/download");
+        Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(pdfBytes, 0, 5));
+        const string templateUrl = "/api/v1/admin/document-templates";
+        var templates = await admin.GetFromJsonAsync<JsonElement>(templateUrl);
+        var original = templates.EnumerateArray().Single(t => t.GetProperty("kind").GetString() == "WorkshopCertificate" && t.GetProperty("isActive").GetBoolean());
+        var copy = new { sourceId = original.GetProperty("id").GetGuid(), version = original.GetProperty("version").GetInt32(), heading = "Constancia de taller" };
+        Assert.Equal(HttpStatusCode.OK, (await fixture.SendAsync(admin, templateUrl, copy)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await fixture.SendAsync(admin, templateUrl, copy)).StatusCode);
+        Assert.Equal(pdfBytes, await student.GetByteArrayAsync($"{documentsUrl}/{certId}/download"));
+        Assert.Equal(HttpStatusCode.NoContent, (await fixture.SendAsync(admin, $"/api/v1/admin/issued-documents/{certId}/revoke",
+            new { reasonText = "Prueba aislada" })).StatusCode);
+        Assert.True((await provider.GetFromJsonAsync<JsonElement>(verificationUrl)).GetProperty("revoked").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await student.GetAsync($"{documentsUrl}/{certId}/download")).StatusCode);
+        Assert.Single((await student.GetFromJsonAsync<JsonElement>(documentsUrl)).EnumerateArray());
+        productId = (await ProductAsync(admin, courseId)).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await fixture.SendAsync(admin, $"/api/v1/admin/products/{productId}/publish")).StatusCode);
+        var second = handler.OrderId = await NewOrder();
+        Assert.Equal(HttpStatusCode.OK, (await fixture.SendAsync(student, "/api/v1/payments/checkout", new {orderId=second})).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await Notify(3));
+        handler.OrderId = first;
+        handler.Status = "refunded";
+        handler.Updated = handler.Updated.AddMinutes(1);
+        Assert.Equal(HttpStatusCode.OK, await Notify(4));
+        handler.Status = "approved";
+        handler.Updated = handler.Updated.AddMinutes(-1);
+        Assert.Equal(HttpStatusCode.OK, await Notify(5));
+        Assert.Single((await student.GetFromJsonAsync<JsonElement>("/api/v1/student/courses")).EnumerateArray());
+        var history = await student.GetFromJsonAsync<JsonElement>("/api/v1/orders/mine?orderId="+second);
+        var line = history.GetProperty("items")[0].GetProperty("items")[0].GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await fixture.SendAsync(student, $"/api/v1/admin/order-items/{line}/revoke", new { reason = "Prueba" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await fixture.SendAsync(admin, $"/api/v1/admin/order-items/{line}/revoke", new { reason = "Revocación de prueba" })).StatusCode);
+        handler.OrderId = second;
+        Assert.Equal(HttpStatusCode.OK, await Notify(7));
+        Assert.Empty((await student.GetFromJsonAsync<JsonElement>("/api/v1/student/courses")).EnumerateArray());
+        handler.OrderId = second;
+        handler.Status = "refunded";
+        handler.Updated = handler.Updated.AddMinutes(2);
+        Assert.Equal(HttpStatusCode.OK, await Notify(6));
+        Assert.Empty((await student.GetFromJsonAsync<JsonElement>("/api/v1/student/products")).EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await student.GetAsync($"/api/v1/student/courses/{courseId}")).StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.Equal(1, await db.Set<EduLearning.Domain.Commerce.Enrollment>().CountAsync(e => e.CourseId == courseId));
+    }
+
+    [Fact]
+    public async Task Student_orders_use_the_published_price_and_private_history()
+    {
+        using var admin = await AdminAsync();
+        var course = await CourseAsync(admin);
+        var product = await ProductAsync(admin, course.GetProperty("id").GetGuid());
+        var id = product.GetProperty("id").GetGuid();
+        using var student = fixture.Client();
+        var email = await fixture.RegisterAsync(student);
+        await fixture.SendAsync(student, "/api/v1/auth/login", new { email, password = fixture.Password });
+        var cart = new { productIds = new[] { id } };
+        var tampered = new { cart.productIds, total = 1 };
+        Assert.Equal(HttpStatusCode.BadRequest, (await fixture.SendAsync(student, "/api/v1/orders", tampered)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await fixture.SendAsync(student, "/api/v1/orders", cart)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await fixture.SendAsync(admin, $"/api/v1/admin/products/{id}/publish")).StatusCode);
+        var response = await fixture.SendAsync(student, "/api/v1/orders", cart);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var order = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1200m, order.GetProperty("total").GetDecimal());
+        Assert.Equal("MXN", order.GetProperty("currency").GetString());
+        Assert.NotEqual(Guid.Empty, order.GetProperty("items")[0].GetProperty("productVersionId").GetGuid());
+        var mine = await student.GetFromJsonAsync<JsonElement>("/api/v1/orders/mine");
+        Assert.Equal(order.GetProperty("id").GetGuid(), mine.GetProperty("items")[0].GetProperty("id").GetGuid());
+        using var other = fixture.Client();
+        var otherEmail = await fixture.RegisterAsync(other);
+        await fixture.SendAsync(other, "/api/v1/auth/login", new { email = otherEmail, password = fixture.Password });
+        var history = await other.GetFromJsonAsync<JsonElement>("/api/v1/orders/mine");
+        Assert.Empty(history.GetProperty("items").EnumerateArray());
     }
 
     [Fact]

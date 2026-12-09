@@ -1,0 +1,105 @@
+.site-shell {max-width:1440px;}
+.site-header {min-height:76px;height:auto;padding-block:13px;border-color:#cedaeb;}
+.site-header .brand-symbol {color:#1853a7;border-color:#9aaec8;border-radius:6px;}
+.site-header nav .MuiButton-root.active {color:#1853a7;background:#e8f0fc;}
+.school-home {color:#132943;padding:30px 0 42px;}
+.school-intro {display:grid;grid-template-columns:1fr 1.08fr;background:#e8f0fc;overflow:hidden;}
+.school-intro-copy {align-self:center;padding:clamp(28px,4.4vw,75px);}
+.school-intro h1,.school-formats h2,.catalog-heading h1,.detail-grid h1,.school-auth h1 {font-family:"Segoe UI",system-ui,sans-serif;font-weight:650;letter-spacing:-.045em;}
+.school-intro h1 {margin:0;font-size:clamp(52px,6.1vw,94px);line-height:.99;}
+.school-intro h1 em {font-style:normal;font-weight:650;color:#1853a7;}
+.school-intro-copy > p {max-width:33ch;font-size:clamp(16px,1.35vw,20px);line-height:1.55;margin:22px 0 28px;color:#445975;}
+.school-photo {display:block;width:100%;height:100%;min-height:400px;max-height:510px;object-fit:cover;}
+.school-search {background:#ffffff;border:1px solid #9aaec8;display:flex;max-width:405px;padding:4px;border-radius:6px;}
+.school-search:focus-within {outline:2px solid #1853a7;outline-offset:2px;}
+.school-search input {font:inherit;font-size:15px;min-width:0;flex:1;background:transparent;border:0;padding:9px;outline:none;color:#132943;}
+.school-search .MuiButton-root {padding:8px 16px;}
+.school-formats {margin:clamp(32px,5vw,70px) 0 12px;}
+.school-formats header,.format-link {display:flex;align-items:center;justify-content:space-between;}
+.school-formats header {gap:12px;margin-bottom:22px;}
+.school-formats h2 {font-size:clamp(30px,3vw,47px);margin:0;line-height:1.1;}
+.school-formats header a {display:inline-flex;align-items:center;gap:9px;text-underline-offset:4px;}
+.school-formats > div {display:grid;grid-template-columns:repeat(3,1fr);gap:24px;}
+.format-link {position:relative;display:block;text-decoration:none;border-top:2px solid #4775af;border-bottom:1px solid #cedaeb;padding:22px 30px 24px 0;}
+.format-link:hover h3 {text-decoration:underline;text-underline-offset:4px;}
+.format-link h3 {margin:0 0 6px;font-size:21px;font-weight:600;letter-spacing:-.03em;}
+.format-link p {margin:0;color:#445975;line-height:1.5;}
+.format-link > svg {position:absolute;right:0;top:26px;}
+.school-auth {display:grid;grid-template-columns:.85fr 1fr;align-items:center;gap:8%;margin:40px auto;max-width:1080px;}
+.school-auth-photo {align-self:stretch;min-height:470px;background:center / cover url("/images/interior.webp");}
+.school-auth .auth-form-wrap {padding:20px 0;width:100%;max-width:470px;}
+.school-auth .eyebrow {display:none;}
+.catalog-heading h1,.detail-grid h1 {color:#132943;font-size:clamp(38px,5vw,70px);}
+.catalog-heading {margin-bottom:28px;}
+.product-card {border-radius:6px;box-shadow:none;}
+.product-card:hover {transform:translateY(-2px);}
+.product-cover.tone-0,.product-cover.tone-1,.product-cover.tone-2 {background:#e8f0fc;color:#132943;}
+.site-footer {border-color:#cedaeb;}
+.site-footer > span {font-size:13px;letter-spacing:0;}
+:focus-visible {outline:2px solid #1853a7;outline-offset:3px;}
+@media(max-width:760px){
+  .school-intro {grid-template-columns:1fr;}
+  .school-photo {height:clamp(190px,47vw,290px);min-height:0;}
+  .school-intro-copy {padding:30px 24px;}
+  .school-search {max-width:none;}
+  .school-formats > div {grid-template-columns:1fr;gap:0;}
+  .format-link {border-top:1px solid #9aaec8;border-bottom:0;padding:16px 28px 16px 0;}
+  .school-auth {display:block;margin:26px auto;}
+  .school-auth-photo {display:none;}
+  .school-auth .auth-form-wrap {margin:auto;}
+  .school-home {padding-top:18px;}
+}
+.site-header .brand {font-family:"Segoe UI",system-ui,sans-serif;font-size:clamp(18px,2vw,29px);font-weight:500;letter-spacing:-.045em;}
+.site-header .brand-sub {font:600 10px/1.1 "Segoe UI",sans-serif;letter-spacing:.12em;}
+.site-header .brand-symbol {flex-shrink:0;}
+.site-footer .footer-brand {font-family:"Segoe UI",system-ui,sans-serif;font-size:19px;letter-spacing:-.03em;}
+.admin-page,.student-panel,.account-page {color:#132943;min-width:0;}
+.admin-page h1,.student-panel h1,.account-page .account-heading h1 {
+  font:650 clamp(36px,5vw,69px)/1.05 "Segoe UI",system-ui,sans-serif;letter-spacing:-.05em;color:#132943;
+  margin:24px 0 32px;overflow-wrap:anywhere;
+}
+.management-links {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px;margin:32px 0 64px;}
+.management-links a {display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:18px;padding:26px 4px;border-top:1px solid #9aaec8;text-decoration:none;color:#132943;}
+.management-links a:hover {background:#e8f0fc;}
+.management-links h2,.student-panel article h2,.sales-panel article h2 {font:650 clamp(23px,2.4vw,33px)/1.15 "Segoe UI",system-ui,sans-serif;letter-spacing:-.035em;margin:0 0 8px;color:#132943;}
+.management-links p {margin:0;line-height:1.55;color:#445975;}
+.admin-page .admin-tabs,.student-panel nav {display:flex;flex-wrap:wrap;gap:4px;padding:4px 0;border:0;border-bottom:1px solid #cedaeb;border-radius:0;background:transparent;}
+.admin-page .admin-tabs a,.student-panel nav .MuiButton-root {background:transparent;color:#445975;border:0;border-radius:4px;padding:9px 14px;text-decoration:none;}
+.admin-page .admin-tabs a[aria-current="page"],.student-panel nav a.active {background:#e8f0fc;color:#132943;box-shadow:inset 0 -2px #1853a7;}
+.admin-page .admin-breadcrumb,.admin-page .admin-breadcrumb a {color:#445975;}
+.admin-page :is(.admin-table-wrap,.editor-panel,.media-card,.material-row),.account-page .account-card {border-color:#cedaeb;border-radius:6px;box-shadow:none;}
+.admin-page .admin-table th,.profile-summary .profile-photo {background:#e8f0fc;color:#132943;}
+.admin-page .admin-table td {border-color:#cedaeb;}
+.student-panel article,.sales-panel article {border-top:1px solid #9aaec8;padding:22px 0;overflow-wrap:anywhere;}
+.student-panel > p {padding:22px;background:#e8f0fc;border-left:3px solid #4775af;}
+.sales-panel select,.sales-panel input {max-width:100%;padding:8px 12px;background:#ffffff;color:inherit;border:1px solid #9aaec8;border-radius:5px;font:inherit;}
+.sales-panel form label {display:inline-grid;gap:5px;margin:8px;}
+@media(max-width:760px){
+  .management-links {grid-template-columns:1fr;margin-bottom:32px;}
+  .site-header {flex-wrap:wrap;height:auto;}
+  .site-header nav {max-width:100%;flex-wrap:wrap;}
+  .admin-page .admin-tabs a,.student-panel nav .MuiButton-root {padding:8px;}
+}
+.school-intro {border-radius:12px;background:#e8f0fc;}
+.site-header .brand {color:#164b91;font-weight:700;}
+.school-formats .format-link,.management-links a {background:white;border:1px solid #ccd9eb;border-radius:8px;padding:22px 32px 22px 18px;}
+.school-formats .format-link > svg {right:12px;}
+.management-links {row-gap:16px;}
+.school-formats .format-link:hover,.management-links a:hover {background:#eff5ff;border-color:#7093c4;}
+.profile-layout .profile-summary {background:#16395e;color:white;}
+.profile-summary.account-card p,.profile-summary .profile-photo-actions small {color:#e0eaf6;}
+.profile-summary .profile-photo-actions .MuiButton-root {color:white;border-color:#a3bbd6;}
+.profile-summary .profile-photo {background:#d6e7fc;color:#16395e;}
+.profile-summary .status-chip {background:#dbe9fa;color:#15395e;}
+.profile-summary .profile-bio {border-color:#607b99;}
+.learning-empty,.library-drop {padding:clamp(22px,4vw,46px);background:#edf4ff;border-radius:10px;}
+.learning-empty h2,.library-drop h2 {margin-top:0;color:#15365e;}
+.library-drop {grid-column:1/-1;border:2px dashed #8aa9d0;}
+.library-drop.dragging {background:#d5e7ff;border-color:#1853a7;}
+.folder-item {border-radius:6px;border-color:#bbcde2;}
+.folder-item:has([aria-pressed="true"]) {background:#edf4ff;border-color:#4677b5;}
+.sales-panel article,.student-panel article {background:white;border:1px solid #ccd9eb;border-radius:8px;margin:14px 0;padding:20px;}
+@media(max-width:760px){.school-formats > div {gap:10px;}}
+.media-file-heading {display:flex;align-items:flex-start;justify-content:space-between;gap:10px;} .media-file-heading h3 {overflow-wrap:anywhere;}
+.academic-admin > form,.academic-admin > article {display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:1.5rem;margin:1rem 0;border:1px solid #c8d6e8;border-radius:10px;background:white}
+.academic-admin h3 {flex-basis:100%;margin:0}

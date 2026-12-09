@@ -37,7 +37,7 @@ test("registro, confirmación, acceso, permisos, perfil y recuperación reales",
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(page).toHaveURL(/mi-cuenta/);
+  await expect(page).toHaveURL(/mis-formaciones/);
   await page.goto("/admin");
   await expect(page.getByRole("alert")).toContainText("No tienes permiso");
   await page.goto("/perfil");
@@ -45,8 +45,8 @@ test("registro, confirmación, acceso, permisos, perfil y recuperación reales",
   await page
     .getByLabel("Sobre mí (opcional)")
     .fill("Asesor inmobiliario en formación.");
-  await page.getByRole("button", { name: "Guardar perfil" }).click();
-  await expect(page.getByRole("alert")).toContainText("Perfil actualizado.");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByRole("alert")).toContainText("Cambios guardados.");
   await expect(page.getByLabel("Nombre completo")).toHaveValue(
     "Nombre Navegador",
   );
@@ -92,17 +92,17 @@ test("registro, confirmación, acceso, permisos, perfil y recuperación reales",
   ).toBeVisible();
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByRole("button", { name: "Enviar instrucciones" }).click();
-  await expect(page.getByRole("alert")).toContainText("Si la cuenta existe");
+  await expect(page.getByRole("alert")).toContainText("correo no deseado");
   await page.goto(await emailLink(email, "Restablece tu contraseña"));
   const updated = "Bb2!" + randomBytes(16).toString("hex");
   await page.getByLabel("Nueva contraseña", { exact: true }).fill(updated);
-  await page.getByRole("button", { name: "Continuar", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Contraseña actualizada");
-  await page.goto("/login");
+  await page.getByRole("button", { name: "Guardar nueva contraseña", exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("alert")).toContainText("Tu contraseña se actualizó");
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña", { exact: true }).fill(updated);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(page).toHaveURL(/mi-cuenta/);
+  await expect(page).toHaveURL(/mis-formaciones/);
 });
 test("administrador aprovisionado accede a su panel", async ({ page }) => {
   const settings = JSON.parse(

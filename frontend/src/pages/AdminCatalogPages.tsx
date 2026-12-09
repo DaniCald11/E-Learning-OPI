@@ -28,7 +28,7 @@ export function AdminNav() {
     ? "Biblioteca"
     : pathname.startsWith("/admin/cursos")
       ? "Cursos"
-      : "Formaciones y talleres";
+      : pathname.startsWith("/admin/ventas") ? "Ventas" : "Formaciones y talleres";
   return (
     <>
       <div className="admin-breadcrumb">
@@ -62,6 +62,7 @@ export function AdminNav() {
         >
           Formaciones y talleres
         </RouterLink>
+        <RouterLink to="/admin/ventas" aria-current={section === "Ventas" ? "page" : undefined}>Ventas</RouterLink>
       </nav>
     </>
   );

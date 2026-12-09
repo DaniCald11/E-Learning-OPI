@@ -1,0 +1,55 @@
+.report-page > nav,
+.report-filters,
+.report-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: end;
+  margin-block: 1.25rem;
+}
+.report-filters label {
+  display: grid;
+  gap: 0.35rem;
+}
+.report-filters input {
+  padding: 0.65rem;
+  border: 1px solid #859ab5;
+  border-radius: 5px;
+  font: inherit;
+}
+.report-totals div,
+.report-page article {
+  border: 1px solid #c5d5e7;
+  border-radius: 8px;
+  background: white;
+  padding: 1rem;
+  margin-block: 0.75rem;
+}
+.report-totals div {
+  flex: 1;
+  min-width: 9rem;
+}
+.report-totals dd {
+  margin: 0.4rem 0 0;
+  font-size: 1.5rem;
+  font-weight: 650;
+}
+.report-table {
+  overflow-x: auto;
+}
+.report-table table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  background: white;
+}
+.report-table td,
+.report-table th {
+  padding: 0.65rem;
+  border-bottom: 1px solid #d4deeb;
+}
+.report-table caption {
+  text-align: left;
+  font-weight: 650;
+  padding-block: 0.7rem;
+}
